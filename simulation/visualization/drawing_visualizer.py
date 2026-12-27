@@ -1,5 +1,8 @@
 import plotly.graph_objects as go
 import math
+from dash import Dash, dcc, html, Input, Output, State, ALL
+import copy
+
 from model.drawing import Drawing
 from model.circle import Circle
 #from model.vertex import Vertex
@@ -23,6 +26,9 @@ class DrawingVisualizer:
         self.drawing = drawing
         self.vertex_info = self.get_vertex_info()
         self.port_info = dict()
+        self.snapshots = []
+        self.current_snapshot = 0 #Part of Dash implementation
+        self.update()
 
     def add_tube(self, fig, circle1, circle2):
         """Draw a simple 2D tube connecting two outer circles."""
@@ -168,14 +174,15 @@ class DrawingVisualizer:
             fig.add_trace(go.Scatter(
                 x = [vertex_x],
                 y = [vertex_y],
-                mode = "markers",
+                mode = "markers+text",
                 marker = dict(color = "blue", size = 8),
-                name = f"{vertex.circle}{vertex.position}",
+                text=[f"{vertex.position}"],
+                textposition="top center",
+                hoverinfo="skip"
             ))
 
     def get_port_info(self, circle, destination):
-        """TODO: speichere irgendwie Angle + Koordinaten für jeden Port sowie zu welchem Vertex er gehört. Sein Partner auf der anderen Seite ist klar durch das i definiert!
-        Das Problem: wir wissen gar nicht zu welchem Vertex die andere Seite führt. """
+        """ Translates the set of edges into a set of vertices, shifts, port locations and port angles relative to their respective circles and stores them as a variable of the object """
         ordered_vertices = self.drawing.get_port_order(Circle[circle], Circle[destination])
         n = len(ordered_vertices)
         if n == 0:
@@ -193,7 +200,7 @@ class DrawingVisualizer:
         tube_angle2 = math.atan2(dy2, dx2)
 
         # Distribute ports along an arc around the tube direction
-        for i, vertex in enumerate(ordered_vertices):
+        for i, vertex_shift__shift_neighbor in enumerate(ordered_vertices):
             if n == 1:
                 angle1 = tube_angle1
                 angle2 = tube_angle2
@@ -208,81 +215,101 @@ class DrawingVisualizer:
                 )
             port_x1 = x1 + self.outer_radius * math.cos(angle1)
             port_y1 = y1 + self.outer_radius * math.sin(angle1)
-            self.port_info[(i, circle, destination)] = [angle1, port_x1, port_y1, vertex]
-
             port_x2 = x2 + self.outer_radius * math.cos(angle2)
             port_y2 = y2 + self.outer_radius * math.sin(angle2)
-            self.port_info[(i, destination, circle)] = [angle2, port_x2, port_y2]
-
-        
-    def add_ports(self, fig, circle, destination):
-        ordered_vertices = self.drawing.get_port_order(Circle[circle], Circle[destination])
-        n = len(ordered_vertices)
-        if n == 0:
-            return
-
-        # Direction from circle towards the destination and vice versa
-        x1, y1 = self.centers[circle]
-        dx1 = self.centers[destination][0] - x1
-        dy1 = self.centers[destination][1] - y1
-        tube_angle1 = math.atan2(dy1, dx1)
-
-        x2,y2 = self.centers[destination]
-        dx2 = self.centers[circle][0]-x2
-        dy2 = self.centers[circle][1]-y2
-        tube_angle2 = math.atan2(dy2, dx2)
-
-        # Distribute ports along an arc around the tube direction
-        for i, vertex in enumerate(ordered_vertices):
-            if n == 1:
-                angle1 = tube_angle1
-                angle2 = tube_angle2
-            else:
-                angle1 = (
-                    tube_angle1 + self.port_arc_width / 2
-                    - i * self.port_arc_width / (n - 1)
-                )
-                angle2 = (
-                    tube_angle2 - self.port_arc_width / 2
-                    + i * self.port_arc_width / (n - 1)
-                )
-            port_x1 = x1 + self.outer_radius * math.cos(angle1)
-            port_y1 = y1 + self.outer_radius * math.sin(angle1)
-            
-            port_x2 = x2 + self.outer_radius * math.cos(angle2)
-            port_y2 = y2 + self.outer_radius * math.sin(angle2)
-
+            self.port_info[(i, circle, destination)] = [(angle1, port_x1, port_y1, vertex_shift__shift_neighbor[0], vertex_shift__shift_neighbor[1]),(angle2, port_x2, port_y2, vertex_shift__shift_neighbor[3], vertex_shift__shift_neighbor[2])]
+   
+    def add_ports(self, fig):
+        def add_port(x1,y1, x2, y2):
             fig.add_trace(go.Scatter(
-                x=[port_x1, port_x2],
-                y=[port_y1, port_y2],
+                x=[x1, x2],
+                y=[y1, y2],
                 mode = "lines",
                 line=dict(color="black", width = 2),
                 showlegend=False,
                 hoverinfo="skip"
-            ))   
-
+            ))
             fig.add_trace(go.Scatter(
-                x=[port_x1],
-                y=[port_y1],
+                x=[x1],
+                y=[y1],
                 mode="markers+text",
                 marker=dict(color="red", size=8),
-                text=[f"{circle}{destination}{i}"],
-                textposition="top center",
-                showlegend=False
+                showlegend=False,
+                hoverinfo="skip"
             )) 
 
             fig.add_trace(go.Scatter(
-                x=[port_x2],
-                y=[port_y2],
+                x=[x2],
+                y=[y2],
                 mode="markers+text",
                 marker=dict(color="red", size=8),
-                text=[f"{destination}{circle}{i}"],
-                textposition="top center",
-                showlegend=False
+                showlegend=False,
+                hoverinfo="skip"
+            ))
+        def add_spiral(circle, vx, vy, vangle, shift, portx, porty, pangle):
+            # Center of the circle
+            x, y = self.centers[circle.value]
+
+            # Angle of the ray pointing towards the common center
+            ray_angle = math.atan2(
+                self.center_y - y,
+                self.center_x - x
+            )
+
+            # Radii of the starting and ending points
+            r0 = self.inner_radius
+            r1 = self.outer_radius
+
+            # Determine the correct angular displacement
+            start_sector = math.floor(
+                (vangle - ray_angle) / (2 * math.pi)
+            )
+
+            end_sector = math.floor(
+                (pangle - ray_angle) / (2 * math.pi)
+            )
+
+            if shift >= 0:
+                # Clockwise: cross the ray shift times
+                target_sector = start_sector - shift
+            else:
+                # Counterclockwise: cross the ray abs(shift) times
+                target_sector = start_sector - shift
+
+            rotations = target_sector - end_sector
+
+            total_angle = pangle + rotations * 2 * math.pi - vangle
+
+            # Generate spiral coordinates
+            steps = 500
+            t_values = [i / (steps - 1) for i in range(steps)]
+
+            spiral_x = [x + (r0 + (r1 - r0) * t) * math.cos(vangle + total_angle * t) for t in t_values]
+            spiral_y = [y + (r0 + (r1 - r0) * t) * math.sin(vangle + total_angle * t) for t in t_values]
+
+            # Draw spiral
+            fig.add_trace(go.Scatter(
+                x=spiral_x,
+                y=spiral_y,
+                mode="lines",
+                line=dict(color="black", width=1.5),
+                showlegend=False,
+                hoverinfo="skip"
             ))
 
-    def create_figure(self):
+        for (i, circle, destination) in self.port_info.keys():
+            (pangle1, port_x1, port_y1, v1, shift1),(pangle2, port_x2, port_y2, v2, shift2) = self.port_info[(i, circle, destination)]
+            (vangle1, vx1, vy1) = self.vertex_info[v1]
+            (vangle2, vx2, vy2) = self.vertex_info[v2]
+            add_spiral(v1.circle, vx1, vy1, vangle1, shift1, port_x1, port_y1, pangle1)
+            add_spiral(v2.circle, vx2, vy2, vangle2, shift2, port_x2, port_y2, pangle2)
+            add_port(port_x1, port_y1, port_x2, port_y2)
+
+    def update(self):
         fig = go.Figure()
+        self.get_port_info("U", "V")
+        self.get_port_info("V", "W")
+        self.get_port_info("W", "U")
 
         # First draw the three tubes
         self.add_tube(fig, "U", "V")
@@ -294,11 +321,9 @@ class DrawingVisualizer:
             self.add_circle(fig, name)
 
         self.add_center_rays(fig)
-        self.add_vertices(fig)
 
-        self.add_ports(fig, "U", "V")
-        self.add_ports(fig, "W", "U")
-        self.add_ports(fig, "V", "W")
+        self.add_ports(fig)
+        self.add_vertices(fig)
         
         fig.update_layout(
             width=850,
@@ -313,5 +338,167 @@ class DrawingVisualizer:
                 visible=False
             )
         )
+        self.snapshots.append({"figure": fig, 
+                              "shifts": copy.deepcopy(self.drawing.shifts)
+                              })
+        self.current_snapshot = len(self.snapshots) - 1
 
-        return fig
+    def show(self):
+        app = Dash(__name__)
+        edges = self.drawing.instance.edges
+        length = len(edges)
+        edge_inputs = [
+            html.Div([
+                html.Label(f"Edge {i}: {edge}"),
+
+                dcc.Input(
+                    id={"type": "shift-input", "index": 2*i},
+                    type="number",
+                    value=int(self.drawing.shifts[edge][0]),
+                    step=1,
+                    style={"width": "65px"}
+                ),
+
+                dcc.Input(
+                    id={"type": "shift-input", "index": 2*i+1},
+                    type="number",
+                    value=int(self.drawing.shifts[edge][1]),
+                    step=1,
+                    style={"width": "65px"}
+                )
+            ], style={"marginBottom": "12px"})
+            for i, edge in enumerate(edges)   
+        ]
+
+        app.layout = html.Div([
+            html.Div([
+                dcc.Graph(
+                    id="drawing",
+                    figure=self.snapshots[-1]["figure"]
+                ),
+
+                html.Button("Previous", id="previous"),
+                html.Button("Next", id="next"),
+
+                html.Div(id="snapshot-label")
+            ], style={
+                "width": "75%",
+                "display": "inline-block",
+                "verticalAlign": "top"
+            }),
+
+            html.Div([
+                html.H3("Edge shifts"),
+                *edge_inputs,
+                html.Button("Update", id="update")
+            ], style={
+                "width": "23%",
+                "display": "inline-block",
+                "verticalAlign": "top"
+            })
+        ])
+
+        @app.callback(
+            Output("drawing", "figure"),
+            Output("snapshot-label", "children"),
+            Input("previous", "n_clicks"),
+            Input("next", "n_clicks"),
+            Input("update", "n_clicks"),
+            State({"type": "shift-input", "index": ALL}, "value"),
+            prevent_initial_call=True
+        )
+        def navigate(previous, next_, update, shifts):
+            from dash import ctx
+
+            if ctx.triggered_id == "update":
+                for i,edge in enumerate(edges):
+                    self.drawing.change_shift(edge, shifts[2*i], shifts[2*i+1])
+                self.update()
+
+            elif ctx.triggered_id == "previous":
+                self.current_snapshot = max(
+                    0, self.current_snapshot - 1
+                )
+
+            elif ctx.triggered_id == "next":
+                self.current_snapshot = min(
+                    len(self.snapshots) - 1,
+                    self.current_snapshot + 1
+                )
+
+            fig = self.snapshots[self.current_snapshot]["figure"]
+
+            return (
+                fig,
+                f"Snapshot {self.current_snapshot + 1} "
+                f"/ {len(self.snapshots)}"
+            )
+
+        app.run(debug=True)
+
+
+        """if not self.snapshots:
+            return
+        fig = go.Figure(data = self.snapshots[0].data,
+                        layout = self.snapshots[0].layout)
+        frames = []
+
+        for i, snapshot in enumerate(self.snapshots):
+            frames.append(
+                go.Frame(data = snapshot.data,
+                         name = str(i),
+                         layout = snapshot.layout)
+            )
+
+        fig.frames = frames
+        fig.update_layout(
+            updatemenus=[
+                dict(
+                    type="buttons",
+                    buttons=[
+                        dict(
+                            label="Previous",
+                            method="animate",
+                            args=[
+                                [str(i - 1)],
+                                {"mode": "immediate",
+                                "frame": {"duration": 0, "redraw": True},
+                                "transition": {"duration": 0}
+                                }
+                            ]
+                        ),
+                        dict(
+                            label="Next",
+                            method="animate",
+                            args=[
+                                [str(i + 1)],
+                                {"mode": "immediate",
+                                "frame": {"duration": 0, "redraw": True},
+                                "transition": {"duration": 0}
+                                }
+                            ]
+                        )
+                    ]
+                )
+            ],
+            sliders=[
+                dict(
+                    steps=[
+                        dict(
+                            method="animate",
+                            args=[
+                                [str(i)],
+                                {"mode": "immediate",
+                                "frame": {"duration": 0, "redraw": True},
+                                "transition": {"duration": 0}
+                                }
+                            ],
+                            label=f"Step {i}"
+                        )
+                        for i in range(len(self.snapshots))
+                    ]
+                )
+            ]
+        )
+
+        fig.show()"""

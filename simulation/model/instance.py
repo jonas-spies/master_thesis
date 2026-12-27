@@ -55,7 +55,7 @@ class Instance:
             for circle in Circle
         }
 
-        available_vertices = [
+        available_vertices: list[Vertex | None] = [
             vertex
             for circle_vertices in vertices.values()
             for vertex in circle_vertices
@@ -64,12 +64,12 @@ class Instance:
 
         edges = []
 
-        for i in range(0, len(available_vertices) - 1, 1):
+        for i in range(len(available_vertices) - 1):
             v1 = available_vertices[i]
             if v1 is None:
                 continue
             circle = v1.circle
-            for j in range(i+1, len(available_vertices),1):
+            for j in range(i+1, len(available_vertices)):
                 v2 = available_vertices[j]
                 if v2 is None:
                     continue

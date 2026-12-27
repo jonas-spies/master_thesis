@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import random
 from .instance import Instance
 from .edge import Edge
 from .circle import Circle
@@ -23,6 +24,16 @@ class Drawing:
         self.port_order[edge.v1.circle, edge.v2.circle] = None
         self.port_order[edge.v2.circle, edge.v1.circle] = None
 
+    @classmethod
+    def random_from_instance(cls, instance = Instance.dummy_instance(), min=-4, max=4, seed = None):
+        """ Creates a random drawing of a given instance (default is the dummy instance), with a minimum and maximum number for the shifts, default is [-4,4] """
+        rng = random.Random(seed)
+        shifts = {
+            edge: (rng.randint(min,max), rng.randint(min,max)) 
+            for edge in instance.edges
+        }
+        return cls(instance, shifts)
+    
     @classmethod
     def from_instance(cls, instance: Instance):
         """
@@ -55,12 +66,18 @@ class Drawing:
         for edge in self.instance.edges:
             if (edge.v1.circle == circle and edge.v2.circle == destination):
                 vertex = edge.v1
-                shift = self.shifts[edge][0]
+                shift = self.shifts[edge]
+                shift1 = shift[0]
+                shift2 = shift[1]
+                neighbor = edge.v2
             elif (edge.v2.circle == circle and edge.v1.circle == destination):
                 vertex = edge.v2
-                shift = self.shifts[edge][0]
+                shift = self.shifts[edge]
+                shift1 = shift[0]
+                shift2 = shift[1]
+                neighbor = edge.v1
             else:
                 continue
-            vertices.append( (vertex,shift) )
+            vertices.append( (vertex, shift1 , shift2, neighbor) )
         vertices.sort(key=lambda item: (-item[1], item[0].position))
-        return [vertex for vertex, shift in vertices]
+        return vertices
