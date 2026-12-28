@@ -1,3 +1,2 @@
-simulation/model/__pycache__/drawing.cpython-314.pyc
-simulation/model/__pycache__/instance.cpython-314.pyc
-simulation/visualization/__pycache__/drawing_visualizer.cpython-314.pyc
+simulation/model/__pycache__/*
+simulation/visualization/__pycache__/*

@@ -346,10 +346,10 @@ class DrawingVisualizer:
     def show(self):
         app = Dash(__name__)
         edges = self.drawing.instance.edges
-        length = len(edges)
+        shifts = self.snapshots[self.current_snapshot]["shifts"]
         edge_inputs = [
             html.Div([
-                html.Label(f"Edge {i}: {edge}"),
+                html.Label(f"Edge {i}: {edge.v1.circle.value}{edge.v1.position}, {edge.v2.circle.value}{edge.v2.position} "),
 
                 dcc.Input(
                     id={"type": "shift-input", "index": 2*i},
@@ -401,6 +401,7 @@ class DrawingVisualizer:
         @app.callback(
             Output("drawing", "figure"),
             Output("snapshot-label", "children"),
+            Output({"type": "shift-input", "index": ALL}, "value"),
             Input("previous", "n_clicks"),
             Input("next", "n_clicks"),
             Input("update", "n_clicks"),
@@ -426,79 +427,18 @@ class DrawingVisualizer:
                     self.current_snapshot + 1
                 )
 
-            fig = self.snapshots[self.current_snapshot]["figure"]
+            snapshot = self.snapshots[self.current_snapshot]
+            input_values = [
+                value
+                for edge in edges
+                for value in snapshot["shifts"][edge]
+            ]
 
             return (
-                fig,
+                snapshot["figure"],
                 f"Snapshot {self.current_snapshot + 1} "
-                f"/ {len(self.snapshots)}"
+                f"/ {len(self.snapshots)}",
+                input_values
             )
 
         app.run(debug=True)
-
-
-        """if not self.snapshots:
-            return
-        fig = go.Figure(data = self.snapshots[0].data,
-                        layout = self.snapshots[0].layout)
-        frames = []
-
-        for i, snapshot in enumerate(self.snapshots):
-            frames.append(
-                go.Frame(data = snapshot.data,
-                         name = str(i),
-                         layout = snapshot.layout)
-            )
-
-        fig.frames = frames
-        fig.update_layout(
-            updatemenus=[
-                dict(
-                    type="buttons",
-                    buttons=[
-                        dict(
-                            label="Previous",
-                            method="animate",
-                            args=[
-                                [str(i - 1)],
-                                {"mode": "immediate",
-                                "frame": {"duration": 0, "redraw": True},
-                                "transition": {"duration": 0}
-                                }
-                            ]
-                        ),
-                        dict(
-                            label="Next",
-                            method="animate",
-                            args=[
-                                [str(i + 1)],
-                                {"mode": "immediate",
-                                "frame": {"duration": 0, "redraw": True},
-                                "transition": {"duration": 0}
-                                }
-                            ]
-                        )
-                    ]
-                )
-            ],
-            sliders=[
-                dict(
-                    steps=[
-                        dict(
-                            method="animate",
-                            args=[
-                                [str(i)],
-                                {"mode": "immediate",
-                                "frame": {"duration": 0, "redraw": True},
-                                "transition": {"duration": 0}
-                                }
-                            ],
-                            label=f"Step {i}"
-                        )
-                        for i in range(len(self.snapshots))
-                    ]
-                )
-            ]
-        )
-
-        fig.show()"""
