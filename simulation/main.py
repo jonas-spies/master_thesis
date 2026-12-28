@@ -62,7 +62,9 @@ drawing = Drawing(instance, shifts= {
     e5: [0,0],
     e6: [0,0]
 })
+#visualizer = DrawingVisualizer(Drawing.random_from_instance(Instance.random_instance(4),-2,2))
 visualizer = DrawingVisualizer(drawing)
-drawing.change_shift(e1, 1,1)
-visualizer.update()
+print(drawing.crossing_number())
+#visualizer.drawing.change_shift(e1, 1,1)
+#visualizer.update()
 visualizer.show()

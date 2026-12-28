@@ -388,7 +388,7 @@ class DrawingVisualizer:
             }),
 
             html.Div([
-                html.H3("Edge shifts"),
+                html.H3("Edge shifts (VW, WU, UV)"),
                 *edge_inputs,
                 html.Button("Update", id="update")
             ], style={
